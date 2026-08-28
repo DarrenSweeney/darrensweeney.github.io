@@ -1,19 +1,148 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>darrensweeney.net</title>
-<style>
- :root{color-scheme:dark light;--bg:#0d1117;--fg:#e6edf3;--muted:#8b949e;--accent:#58a6ff}
- @media(prefers-color-scheme:light){:root{--bg:#f6f8fa;--fg:#1f2328;--muted:#636c76;--accent:#0969da}}
- body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-   display:flex;min-height:100vh;align-items:center;justify-content:center}
- .c{max-width:640px;padding:32px 24px}
- a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
- h1{letter-spacing:-.02em} li{margin:.5em 0} .m{color:var(--muted)}
-</style></head><body><div class="c">
- <h1>Darren Sweeney</h1>
- <p class="m">Projects</p>
- <ul>
-   <li>:)</li>
- </ul>
-</div></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Darren Sweeney</title>
+<meta name="description" content="Darren Sweeney — games, projects and a live Ape Escape (PS1) decompilation. A homepage that navigates like a PS3.">
+<link rel="canonical" href="https://darrensweeney.net/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Darren Sweeney">
+<meta property="og:description" content="Games, projects and a live Ape Escape (PS1) decompilation — navigate like a PS3.">
+<meta property="og:url" content="https://darrensweeney.net/">
+<meta name="theme-color" content="#0a1730">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400&display=swap">
+<link rel="stylesheet" href="assets/css/xmb.css?v=1">
+<script defer src="assets/js/menu.js?v=1"></script>
+<script defer src="assets/js/xmb.js?v=1"></script>
+<noscript><style>
+  #static-nav{position:static;width:auto;height:auto;clip:auto;clip-path:none;white-space:normal;margin:0;padding:32px;font-size:18px}
+  #static-nav a{color:#fff;display:block;margin:10px 0}
+  #static-nav h1{font-weight:300;letter-spacing:.06em}
+</style></noscript>
+</head>
+<body>
+
+<canvas id="bg" aria-hidden="true"></canvas>
+
+<!-- Static links: present before JS runs (crawlers, no-JS). Hidden by xmb.js once the menu is built. -->
+<nav id="static-nav" class="sr-only" aria-label="Site links">
+  <h1>Darren Sweeney</h1>
+  <a href="./apescape/">Ape Escape (PS1) decompilation — live progress</a>
+  <a href="https://github.com/DarrenSweeney">GitHub</a>
+</nav>
+
+<!-- Icon sprite (inline so it also works from file://). Not display:none — gradients inside a hidden SVG don't paint. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfd8e3"/></linearGradient>
+    <linearGradient id="gloss-bronze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8b26a"/><stop offset="1" stop-color="#9c5a22"/></linearGradient>
+  </defs>
+  <symbol id="cat-games" viewBox="0 0 64 64">
+    <path fill="url(#gloss)" d="M19 18h26a13 13 0 0 1 13 13v10.5a8.5 8.5 0 0 1-15.4 4.9L39.5 42h-15l-3.1 4.4A8.5 8.5 0 0 1 6 41.5V31a13 13 0 0 1 13-13z"/>
+    <path fill="#1a2330" opacity=".55" d="M16 26h4v4h4v4h-4v4h-4v-4h-4v-4h4z"/>
+    <g fill="#1a2330" opacity=".55"><circle cx="44" cy="28" r="2.6"/><circle cx="50" cy="32" r="2.6"/><circle cx="44" cy="36" r="2.6"/><circle cx="38" cy="32" r="2.6"/></g>
+    <ellipse cx="32" cy="24" rx="20" ry="4.5" fill="#fff" opacity=".3"/>
+  </symbol>
+  <symbol id="cat-photo" viewBox="0 0 64 64">
+    <rect x="7" y="13" width="50" height="38" rx="5" fill="url(#gloss)"/>
+    <path fill="#1a2330" opacity=".5" d="M11 46l13-15 8 9 6-6 15 12z"/>
+    <circle cx="45" cy="24" r="4.5" fill="#1a2330" opacity=".5"/>
+    <ellipse cx="32" cy="18" rx="21" ry="3.5" fill="#fff" opacity=".3"/>
+  </symbol>
+  <symbol id="cat-music" viewBox="0 0 64 64">
+    <path fill="url(#gloss)" d="M25 9l30-5v35.5a8 8 0 1 1-4-6.9V12.6l-22 3.7v30.2a8 8 0 1 1-4-6.9z"/>
+  </symbol>
+  <symbol id="cat-projects" viewBox="0 0 64 64">
+    <path fill="url(#gloss)" d="M6 15a4 4 0 0 1 4-4h14l6 6h24a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z"/>
+    <path fill="#1a2330" opacity=".35" d="M6 24h52v2H6z"/>
+    <ellipse cx="32" cy="31" rx="22" ry="3" fill="#fff" opacity=".28"/>
+  </symbol>
+  <symbol id="cat-about" viewBox="0 0 64 64">
+    <circle cx="32" cy="21" r="11" fill="url(#gloss)"/>
+    <path fill="url(#gloss)" d="M10 56a22 22 0 0 1 44 0z"/>
+    <ellipse cx="32" cy="16" rx="7" ry="3" fill="#fff" opacity=".35"/>
+  </symbol>
+  <symbol id="cat-settings" viewBox="0 0 64 64">
+    <path fill="url(#gloss)" d="M24 20v-5a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v5h-4v-5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v5z"/>
+    <path fill="url(#gloss)" d="M8 22h48a2 2 0 0 1 2 2v26a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V24a2 2 0 0 1 2-2z"/>
+    <path fill="#1a2330" opacity=".4" d="M6 35h52v3H6z"/>
+    <rect x="27" y="32" width="10" height="9" rx="2" fill="#1a2330" opacity=".5"/>
+    <ellipse cx="32" cy="27" rx="22" ry="3" fill="#fff" opacity=".28"/>
+  </symbol>
+  <symbol id="i-disc" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="27" fill="url(#gloss)"/>
+    <circle cx="32" cy="32" r="16" fill="none" stroke="#1a2330" stroke-opacity=".2" stroke-width="2"/>
+    <circle cx="32" cy="32" r="7" fill="#1a2330" opacity=".55"/>
+    <ellipse cx="32" cy="16" rx="18" ry="5" fill="#fff" opacity=".3"/>
+  </symbol>
+  <symbol id="i-link" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="25" fill="url(#gloss)"/>
+    <g fill="none" stroke="#1a2330" stroke-opacity=".4" stroke-width="2"><ellipse cx="32" cy="32" rx="10" ry="25"/><path d="M7 32h50M11 20h42M11 44h42"/></g>
+  </symbol>
+  <symbol id="i-sound" viewBox="0 0 64 64">
+    <path fill="url(#gloss)" d="M9 24h11l15-11v38L20 40H9z"/>
+    <path fill="none" stroke="url(#gloss)" stroke-width="4" stroke-linecap="round" d="M42 22a14 14 0 0 1 0 20M48 15a23 23 0 0 1 0 34"/>
+  </symbol>
+  <symbol id="i-palette" viewBox="0 0 64 64">
+    <path fill="url(#gloss)" d="M32 7C18 7 7 18 7 32s11 25 25 25c4 0 6-2 6-5s-3-4-3-7 2-5 6-5h5c7 0 11-5 11-11C57 17 46 7 32 7z"/>
+    <g fill="#1a2330" opacity=".5"><circle cx="19" cy="30" r="4"/><circle cx="27" cy="19" r="4"/><circle cx="40" cy="18" r="4"/><circle cx="48" cy="28" r="4"/></g>
+  </symbol>
+  <symbol id="i-info" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="26" fill="url(#gloss)"/>
+    <circle cx="32" cy="20" r="3.6" fill="#1a2330" opacity=".6"/>
+    <rect x="28.5" y="27" width="7" height="20" rx="2" fill="#1a2330" opacity=".6"/>
+    <ellipse cx="32" cy="14" rx="14" ry="4" fill="#fff" opacity=".3"/>
+  </symbol>
+  <symbol id="i-trophy" viewBox="0 0 64 64">
+    <path fill="url(#gloss-bronze)" d="M20 8h24v15a12 12 0 0 1-24 0zM10 12h10v4a10 10 0 0 1-3 8 8 8 0 0 1-7-8zM44 12h10v4a8 8 0 0 1-7 8 10 10 0 0 1-3-8zM29 33h6v9h-6zM20 42h24v6H20zM16 48h32v8H16z"/>
+    <ellipse cx="32" cy="13" rx="9" ry="2.5" fill="#fff" opacity=".35"/>
+  </symbol>
+  <symbol id="i-photo" viewBox="0 0 64 64"><use href="#cat-photo"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 64 64"><use href="#cat-projects"/></symbol>
+  <symbol id="i-user" viewBox="0 0 64 64"><use href="#cat-about"/></symbol>
+  <symbol id="i-gamepad" viewBox="0 0 64 64"><use href="#cat-games"/></symbol>
+</svg>
+
+<!-- The XrossMediaBar -->
+<div id="xmb" class="stage no-anim">
+  <div class="anchor">
+    <ul id="bar" class="bar" role="tablist" aria-label="Categories"></ul>
+    <div id="cols" class="cols"></div>
+  </div>
+</div>
+
+<time id="clock" class="clock"></time>
+
+<aside id="panel" class="panel" role="dialog" aria-labelledby="panel-title" tabindex="-1" hidden>
+  <div class="panel-head">
+    <h2 id="panel-title"></h2>
+    <button id="panel-close" class="pill panel-close" type="button" aria-label="Close">○ Back</button>
+  </div>
+  <div id="panel-body" class="panel-body"></div>
+</aside>
+
+<div id="viewer" class="viewer" role="dialog" aria-modal="true" aria-label="Photo viewer" tabindex="-1" hidden>
+  <img id="viewer-img" alt="">
+  <div class="viewer-chrome">
+    <button id="viewer-close" class="pill viewer-close" type="button" aria-label="Close">○ Back</button>
+    <div id="viewer-caption" class="viewer-caption"></div>
+    <div id="viewer-counter" class="viewer-counter"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden>
+  <svg class="toast-icon" aria-hidden="true"><use id="toast-icon-use" href="#i-trophy"/></svg>
+  <div>
+    <div id="toast-title" class="toast-title"></div>
+    <div id="toast-body" class="toast-body"></div>
+  </div>
+</div>
+
+<div id="announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+</body>
+</html>

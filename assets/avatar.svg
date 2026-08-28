@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Avatar placeholder">
+  <defs><linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfd8e3"/></linearGradient></defs>
+  <circle cx="64" cy="64" r="62" fill="rgba(255,255,255,.14)" stroke="rgba(255,255,255,.7)" stroke-width="3"/>
+  <circle cx="64" cy="48" r="22" fill="url(#gloss)"/>
+  <path d="M20 112a44 44 0 0 1 88 0z" fill="url(#gloss)"/>
+</svg>
