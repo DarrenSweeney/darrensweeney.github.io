@@ -52,6 +52,22 @@ body { background: linear-gradient(var(--bg-top), var(--bg-bottom)) fixed; }
   user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .stage.no-anim * { transition: none !important; }
+/* Legibility scrim for the bright daytime month presets (root.theme-light is set by Wave.applyVars) */
+.stage::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 600ms var(--ease);
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, .45), rgba(0, 0, 0, 0) 30%),
+    linear-gradient(100deg, rgba(0, 0, 0, .62) 0%, rgba(0, 0, 0, .45) 42%, rgba(0, 0, 0, 0) 75%);
+}
+.theme-light .stage::before { opacity: 1; }
+.theme-light {
+  --muted: rgba(255, 255, 255, .8);
+  --shadow: 0 1px 3px rgba(0, 0, 0, .8), 0 0 14px rgba(0, 0, 0, .4);
+  --cat-opacity-off: .7;
+}
+.theme-light .item { opacity: .85; }
+.theme-light .item.is-above { opacity: .5; }
+.theme-light .item.is-selected { opacity: 1; }
 .anchor { position: absolute; left: var(--anchor-x); top: var(--anchor-y); width: 0; height: 0; }
 
 /* --------------------------------------------------------------- category bar */

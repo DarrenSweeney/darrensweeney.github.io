@@ -141,10 +141,35 @@
   };
 
   /* -------------------------------------------------------------------- Wave */
+  // Background: the PS3 wave.
+  //   WebGL2 path — vendored linkev/PlayStation-3-XMB (assets/js/vendor/ps3xmbwave, MIT): reverse-engineered
+  //                 spline mesh + particles, with the measured month presets (day / night by local hour).
+  //   Fallback   — 2D-canvas ribbons on a fresh canvas when WebGL2 or float-texture filtering is unavailable.
+  // Both paths share the same colour source, so Settings → Background Colour and the --accent vars work either way.
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+    if (max === min) return [0, 0, Math.round(l * 100)];
+    const d = max - min, s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [Math.round(h * 60), Math.round(s * 100), Math.round(l * 100)];
+  }
+  function hslToRgb(h, s, l) {
+    s /= 100; l /= 100;
+    const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+    const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+    return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+  }
+  function luminance(rgb) {
+    const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+  }
+
   const Wave = {
-    // [hue, saturation] per month — approximates the PS3 firmware's monthly colours. Tune freely.
-    MONTHS: [[210, 8], [45, 70], [110, 45], [335, 60], [140, 55], [275, 45],
-             [190, 70], [215, 75], [260, 55], [25, 80], [32, 55], [0, 65]],
+    // Used only if the vendored preset tables are missing: [hue, sat] per month → dark gradient.
+    HUES: [[210, 8], [45, 70], [110, 45], [335, 60], [140, 55], [275, 45],
+           [190, 70], [215, 75], [260, 55], [25, 80], [32, 55], [0, 65]],
+    // Fallback ribbon shapes (2D-canvas path only).
     bands: [
       { A1: 60, k1: 0.0050, w1: 0.35, phi: 0.0, A2: 22, k2: 0.011, w2: 0.20, thick: 80,  T: 28, k3: 0.007, w3: 0.30, a: 0.22 },
       { A1: 45, k1: 0.0062, w1: 0.28, phi: 1.7, A2: 18, k2: 0.009, w2: 0.26, thick: 55,  T: 22, k3: 0.006, w3: 0.36, a: 0.16 },
@@ -152,54 +177,126 @@
       { A1: 38, k1: 0.0074, w1: 0.31, phi: 4.6, A2: 14, k2: 0.010, w2: 0.31, thick: 40,  T: 18, k3: 0.008, w3: 0.40, a: 0.18 }
     ],
     ANGLE: -12 * Math.PI / 180,
-    canvas: null, ctx: null, off: null, octx: null, w: 0, h: 0, dpr: 1,
-    cur: null, target: null, sparkles: [], raf: 0, last: 0, t0: 0, static: false,
+    canvas: null, mode: null, gl: null, spline: null, particles: null,
+    ctx: null, off: null, octx: null, sparkles: [],
+    w: 0, h: 0, dpr: 1, raf: 0, last: 0, t0: 0, tSpline: 0, tParticles: Math.random() * 1000,
+    cur: null, target: null, settled: true, static: false, night: false, monthKey: '', forceNight: null,
 
     init() {
       this.canvas = $('bg');
-      if (!this.canvas || !this.canvas.getContext) return;
-      this.ctx = this.canvas.getContext('2d');
-      this.off = document.createElement('canvas'); this.octx = this.off.getContext('2d');
-      if (!this.ctx || !this.octx) { this.ctx = null; return; }
+      if (!this.canvas) return;
       this.static = reduced.matches;
+      if (!this.initGL()) this.initCanvas();
+      if (!this.mode) return;
       this.resize();
       this.retint(true);
-      for (let i = 0; i < 40; i++) this.sparkles.push(this.spawn(true));
       this.t0 = performance.now();
       this.start();
       window.addEventListener('resize', debounce(() => { this.resize(); if (this.static) this.drawOnce(); }, 100));
       document.addEventListener('visibilitychange', () => { if (document.hidden) this.stop(); else this.start(); });
       if (reduced.addEventListener) reduced.addEventListener('change', () => { this.static = reduced.matches; this.start(); });
+      setInterval(() => this.retint(false), 60000);          // day/night and auto-month roll over
+    },
+    initGL() {
+      if (!window.createSplineLayer || !window.createParticlesLayer || !window.SPLINE_SETTINGS || !window.PARTICLE_SETTINGS) return false;
+      let gl = null;
+      try { gl = this.canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' }); } catch (e) { gl = null; }
+      if (!gl) return false;
+      this.glTried = true;
+      if (!gl.getExtension('OES_texture_float_linear')) return false;    // spline.js samples an R32F texture with LINEAR
+      gl.getExtension('EXT_color_buffer_float');
+      try {
+        window.BG_GRADIENT_PRESETS = Object.assign(window.BG_GRADIENT_PRESETS || {}, { xmb: { angleDeg: 90, colorStart: [0, 0, 0, 255], colorEnd: [0, 0, 0, 255] } });
+        window.SPLINE_SETTINGS.gradientPreset = 'xmb';
+        if (window.innerWidth < 700) window.PARTICLE_SETTINGS.count = Math.min(window.PARTICLE_SETTINGS.count, 900);
+        this.spline = window.createSplineLayer(gl, this.canvas);
+        this.particles = window.createParticlesLayer(gl, this.canvas);
+      } catch (e) { return false; }
+      this.gl = gl; this.mode = 'gl';
+      return true;
+    },
+    initCanvas() {
+      if (this.glTried) {                                   // a canvas can't switch context types — use a fresh one
+        const c = this.canvas.cloneNode(false); this.canvas.replaceWith(c); this.canvas = c;
+      }
+      const ctx = this.canvas.getContext && this.canvas.getContext('2d');
+      if (!ctx) return false;
+      this.off = document.createElement('canvas'); this.octx = this.off.getContext('2d');
+      if (!this.octx) return false;
+      this.ctx = ctx;
+      for (let i = 0; i < 40; i++) this.sparkles.push(this.spawn(true));
+      this.mode = 'canvas';
+      return true;
     },
     resize() {
       this.w = window.innerWidth; this.h = window.innerHeight;
       this.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       this.canvas.width = Math.round(this.w * this.dpr); this.canvas.height = Math.round(this.h * this.dpr);
-      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      this.off.width = Math.max(1, Math.round(this.w / 4)); this.off.height = Math.max(1, Math.round(this.h / 4));
+      if (this.mode === 'gl') this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      else {
+        this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        this.off.width = Math.max(1, Math.round(this.w / 4)); this.off.height = Math.max(1, Math.round(this.h / 4));
+      }
     },
     monthIndex() {
       const m = state.settings.bgMonth;
       return m === 'auto' ? new Date().getMonth() : clamp(m - 1, 0, 11);
     },
+    isNight() {
+      if (this.forceNight != null) return !!this.forceNight;
+      const h = new Date().getHours();
+      return h < 6 || h >= 19;
+    },
+    preset() {
+      const mi = this.monthIndex(), key = (mi < 9 ? '0' : '') + (mi + 1), night = this.isNight();
+      const table = (night ? window.BG_GRADIENT_PRESETS_NIGHT : window.BG_GRADIENT_PRESETS_DAY) || {};
+      const p = table[key];
+      if (p && p.colorStart && p.colorEnd) {
+        return { key, night, angle: p.angleDeg || 90, start: p.colorStart.slice(0, 3), end: p.colorEnd.slice(0, 3) };
+      }
+      const hs = this.HUES[mi];                              // vendored tables missing → derive a dark gradient
+      return { key, night, angle: 90, start: hslToRgb(hs[0], hs[1] * 0.6, night ? 18 : 28), end: hslToRgb(hs[0], hs[1] * 0.7, 6) };
+    },
+    describe() {
+      return `${MONTHS[this.monthIndex()] || ''} · ${this.night ? 'night' : 'day'} · ${this.mode === 'gl' ? 'WebGL2' : this.mode === 'canvas' ? 'Canvas 2D' : 'off'}`;
+    },
     retint(immediate) {
-      const hs = this.MONTHS[this.monthIndex()];
-      this.target = { h: hs[0], s: hs[1] };
-      if (immediate || !this.cur || this.static) this.cur = { h: hs[0], s: hs[1] };
-      this.applyVars(this.cur);
+      if (!this.mode) return;
+      const p = this.preset();
+      this.target = p; this.night = p.night; this.monthKey = p.key; this.settled = false;
+      if (immediate || !this.cur || this.static) this.cur = { angle: p.angle, start: p.start.slice(), end: p.end.slice() };
+      this.applyVars();
       this.start();
     },
-    applyVars(c) {
-      const h = Math.round(c.h), s = Math.round(c.s);
-      root.style.setProperty('--accent', `hsl(${h}, ${s}%, 65%)`);
-      root.style.setProperty('--accent-glow', `hsla(${h}, ${s}%, 70%, .55)`);
-      root.style.setProperty('--bg-top', `hsl(${h}, ${Math.round(s * .6)}%, 22%)`);
-      root.style.setProperty('--bg-bottom', `hsl(${h}, ${Math.round(s * .7)}%, 6%)`);
+    applyVars() {
+      const c = this.cur;
+      const s = c.start.map(Math.round), e = c.end.map(Math.round);
+      const hsl = rgbToHsl(s[0], s[1], s[2]);
+      root.style.setProperty('--accent', `hsl(${hsl[0]}, ${hsl[1]}%, 65%)`);
+      root.style.setProperty('--accent-glow', `hsla(${hsl[0]}, ${hsl[1]}%, 70%, .55)`);
+      root.style.setProperty('--bg-top', `rgb(${s.join(',')})`);
+      root.style.setProperty('--bg-bottom', `rgb(${e.join(',')})`);
+      root.classList.toggle('theme-light', Math.max(luminance(s), luminance(e)) > 0.3);   // bright day presets → legibility scrim (xmb.css)
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', `hsl(${h}, ${Math.round(s * .6)}%, 14%)`);
+      if (meta) meta.setAttribute('content', `rgb(${e.join(',')})`);
+      if (this.mode === 'gl') {
+        const g = window.BG_GRADIENT_PRESETS.xmb;
+        g.angleDeg = c.angle; g.colorStart = [s[0], s[1], s[2], 255]; g.colorEnd = [e[0], e[1], e[2], 255];
+      }
+    },
+    lerp(dt) {
+      const c = this.cur, t = this.target;
+      if (!t || this.settled) return;
+      const k = Math.min(1, dt / 0.15);                      // ~600ms to settle
+      let done = true;
+      const step = (a, b) => { const d = b - a; if (Math.abs(d) < 0.5) return b; done = false; return a + d * k; };
+      c.angle = step(c.angle, t.angle);
+      for (let i = 0; i < 3; i++) { c.start[i] = step(c.start[i], t.start[i]); c.end[i] = step(c.end[i], t.end[i]); }
+      this.applyVars();
+      if (done) this.settled = true;
     },
     start() {
-      if (!this.ctx) return;
+      if (!this.mode) return;
       this.stop();
       if (this.static) { this.drawOnce(); return; }
       this.last = 0;
@@ -207,44 +304,33 @@
     },
     stop() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; },
     drawOnce() {
-      if (!this.ctx) return;
-      if (this.target) { this.cur = { h: this.target.h, s: this.target.s }; this.applyVars(this.cur); }
-      this.draw(1000, 0);
+      if (!this.mode) return;
+      if (this.target) { this.cur = { angle: this.target.angle, start: this.target.start.slice(), end: this.target.end.slice() }; this.settled = true; this.applyVars(); }
+      if (this.mode === 'gl') { for (let i = 0; i < 40; i++) this.draw(0, 1 / 30); }   // let the temporal smoothing settle
+      else this.draw(1000, 0);
     },
     frame(now) {
       this.raf = requestAnimationFrame((t) => this.frame(t));
-      if (now - this.last < 33) return;                           // ~30 fps cap
-      const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0.033;
+      if (this.mode === 'canvas' && now - this.last < 33) return;   // ~30 fps is plenty for the 2D fallback
+      const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 1 / 60;
       this.last = now;
-      if (this.cur.h !== this.target.h || this.cur.s !== this.target.s) {
-        const dh = ((this.target.h - this.cur.h + 540) % 360) - 180;   // shortest arc
-        const k = Math.min(1, dt / 0.15);                               // ~600ms to settle
-        this.cur.h = (this.cur.h + dh * k + 360) % 360;
-        this.cur.s += (this.target.s - this.cur.s) * k;
-        if (Math.abs(dh) < 0.5 && Math.abs(this.target.s - this.cur.s) < 0.5) this.cur = { h: this.target.h, s: this.target.s };
-        this.applyVars(this.cur);
-      }
+      this.lerp(dt);
       this.draw((now - this.t0) / 1000, dt);
     },
-    spawn(anywhere) {
-      const w = this.w, h = this.h;
-      return {
-        x: anywhere ? Math.random() * w : -20 + Math.random() * w * 0.2,
-        y: h * (0.3 + Math.random() * 0.6),
-        r: 1 + Math.random() * 1.5, v: 8 + Math.random() * 14, rise: 2 + Math.random() * 4,
-        f: 0.8 + Math.random() * 1.6, phase: Math.random() * Math.PI * 2
-      };
-    },
     draw(t, dt) {
-      const ctx = this.ctx, octx = this.octx, w = this.w, h = this.h;
-      const H = Math.round(this.cur.h), S = Math.round(this.cur.s);
-      // base gradient
+      if (this.mode === 'gl') {
+        this.tSpline += dt; this.tParticles += dt;
+        this.spline.render(this.tSpline);
+        this.particles.render(this.tParticles);
+        return;
+      }
+      const ctx = this.ctx, octx = this.octx, w = this.w, h = this.h, c = this.cur;
       const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, `hsl(${H}, ${Math.round(S * .6)}%, 22%)`);
-      g.addColorStop(1, `hsl(${H}, ${Math.round(S * .7)}%, 6%)`);
+      g.addColorStop(0, `rgb(${c.start.map(Math.round).join(',')})`);
+      g.addColorStop(1, `rgb(${c.end.map(Math.round).join(',')})`);
       ctx.globalCompositeOperation = 'source-over';
       ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-      // ribbons at 1/4 resolution → upscaled for a soft, diffuse glow
+      // white ribbons at 1/4 resolution → upscaled for a soft glow (like the fresnel wave)
       octx.setTransform(1, 0, 0, 1, 0, 0);
       octx.globalCompositeOperation = 'source-over';
       octx.clearRect(0, 0, this.off.width, this.off.height);
@@ -253,15 +339,14 @@
       octx.rotate(this.ANGLE);
       octx.globalCompositeOperation = 'lighter';
       const span = w * 0.75, step = 16;
-      const hi = (H + 15) % 360;
       for (let bi = 0; bi < this.bands.length; bi++) {
         const b = this.bands[bi];
         const grad = octx.createLinearGradient(-span, 0, span, 0);
-        grad.addColorStop(0, `hsla(${H}, ${S}%, 65%, 0)`);
-        grad.addColorStop(0.3, `hsla(${H}, ${S}%, 65%, ${b.a})`);
-        grad.addColorStop(0.55, `hsla(${hi}, ${S}%, 85%, ${b.a * 0.7})`);
-        grad.addColorStop(0.8, `hsla(${H}, ${S}%, 65%, ${b.a})`);
-        grad.addColorStop(1, `hsla(${H}, ${S}%, 65%, 0)`);
+        grad.addColorStop(0, 'rgba(255,255,255,0)');
+        grad.addColorStop(0.3, `rgba(255,255,255,${b.a})`);
+        grad.addColorStop(0.55, `rgba(255,255,255,${b.a * 0.7})`);
+        grad.addColorStop(0.8, `rgba(255,255,255,${b.a})`);
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
         octx.fillStyle = grad;
         octx.beginPath();
         const bot = [];
@@ -278,7 +363,6 @@
       ctx.globalCompositeOperation = 'lighter';
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(this.off, 0, 0, w, h);
-      // sparkles
       const dx = Math.cos(this.ANGLE), dy = Math.sin(this.ANGLE);
       for (let i = 0; i < this.sparkles.length; i++) {
         const p = this.sparkles[i];
@@ -287,10 +371,19 @@
           if (p.x > w + 10 || p.y < -10) Object.assign(p, this.spawn(false));
         }
         const a = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * p.f + p.phase));
-        ctx.fillStyle = `hsla(${H}, 30%, 95%, ${(a * 0.8).toFixed(3)})`;
+        ctx.fillStyle = `rgba(255,255,255,${(a * 0.8).toFixed(3)})`;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
       }
       ctx.globalCompositeOperation = 'source-over';
+    },
+    spawn(anywhere) {
+      const w = this.w || window.innerWidth, h = this.h || window.innerHeight;
+      return {
+        x: anywhere ? Math.random() * w : -20 + Math.random() * w * 0.2,
+        y: h * (0.3 + Math.random() * 0.6),
+        r: 1 + Math.random() * 1.5, v: 8 + Math.random() * 14, rise: 2 + Math.random() * 4,
+        f: 0.8 + Math.random() * 1.6, phase: Math.random() * Math.PI * 2
+      };
     }
   };
 
@@ -538,11 +631,10 @@
         }
       } else if (kind === 'sysinfo') {
         setText(this.title, 'System Information');
-        const mi = Wave.monthIndex();
         body.appendChild(dl([
           ['Site', 'darrensweeney.net'],
           ['XMB build', `${MENU.version || '?'} · ${MENU.built || ''}`],
-          ['Background', (state.settings.bgMonth === 'auto' ? 'Auto — ' : '') + (MONTHS[mi] || '')],
+          ['Background', (state.settings.bgMonth === 'auto' ? 'Auto · ' : '') + Wave.describe()],
           ['Sound', state.settings.sound ? 'On' : 'Off'],
           ['Controller', state.gamepad ? state.gamepad.replace(/\s*\(.*$/, '') : 'none — press any button on a connected pad'],
           ['Display', `${window.innerWidth} × ${window.innerHeight} @ ${(window.devicePixelRatio || 1).toFixed(2)}×`]
@@ -554,7 +646,11 @@
           const tr = el('tr'); tr.appendChild(el('td', {}, r[0])); tr.appendChild(el('td', {}, r[1])); tbl.appendChild(tr);
         });
         body.appendChild(tbl);
-        body.appendChild(el('p', {}, 'Built with vanilla HTML, CSS and JavaScript — no frameworks. The background colour follows the month, like the PS3.'));
+        body.appendChild(el('p', {}, 'Built with vanilla HTML, CSS and JavaScript — no frameworks. The background colour follows the month and the time of day, like the PS3.'));
+        const credit = el('p', {}, 'Wave background: ');
+        credit.appendChild(el('a', { href: 'https://github.com/linkev/PlayStation-3-XMB', target: '_blank', rel: 'noopener' }, 'PlayStation-3-XMB by linkev'));
+        credit.appendChild(document.createTextNode(' (MIT).'));
+        body.appendChild(credit);
         if (MENU.repo) { const p = el('p'); p.appendChild(el('a', { href: MENU.repo, target: '_blank', rel: 'noopener' }, 'Source on GitHub')); body.appendChild(p); }
       } else if (kind === 'select') {
         const a = it.action, cur = state.settings[a.setting];

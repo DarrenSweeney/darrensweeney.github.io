@@ -20,7 +20,7 @@ window.XMB_MONTHS = ["January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"];
 
 window.XMB_MENU = {
-  version: "1.0.0",
+  version: "1.1.0",
   built: "2026-08-29",
   defaultColumn: "projects",
   repo: "https://github.com/DarrenSweeney/darrensweeney.github.io",
