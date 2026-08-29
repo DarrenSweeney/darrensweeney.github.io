@@ -87,7 +87,7 @@ body { background: linear-gradient(var(--bg-top), var(--bg-bottom)) fixed; }
   display: flex; flex-direction: column; align-items: center;
 }
 .cat .ico { width: var(--cat-icon); height: var(--cat-icon); display: block; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .5)); }
-.cat .ico svg { width: 100%; height: 100%; display: block; }
+.cat .ico img { width: 100%; height: 100%; display: block; object-fit: contain; }
 .cat-label {
   margin-top: 6px; font-size: 13px; letter-spacing: .06em; white-space: nowrap;
   text-shadow: var(--shadow); opacity: 0; transition: opacity var(--t-col) var(--ease);
@@ -121,9 +121,11 @@ body { background: linear-gradient(var(--bg-top), var(--bg-bottom)) fixed; }
   transition: transform var(--t-row) var(--ease), filter var(--t-row) var(--ease);
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .5));
 }
-.item .ico svg, .item .ico img { width: 100%; height: 100%; display: block; }
-.item .ico img { object-fit: cover; border-radius: 6px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); }
-.item .ico img.avatar { border-radius: 50%; box-shadow: none; }
+.item .ico img { width: 100%; height: 100%; display: block; }
+/* .glyph is a PS3 XMB icon PNG; .thumb / .avatar are content images and get a frame. */
+.item .ico img.glyph { object-fit: contain; }
+.item .ico img.thumb { object-fit: cover; border-radius: 6px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); }
+.item .ico img.avatar { object-fit: cover; border-radius: 50%; }
 .item.is-selected .ico { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .5)) drop-shadow(0 0 14px var(--accent-glow)); }
 .item.is-selected .ico::before {
   content: ""; position: absolute; inset: -30%; z-index: -1; opacity: .6;
@@ -230,7 +232,7 @@ body.kb .col:focus-visible .item.is-selected .ico { outline: 2px solid #fff; out
 }
 .toast.is-in { transform: none; }
 .toast[hidden] { display: none; }
-.toast-icon { width: 32px; height: 32px; flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+.toast-icon { width: 32px; height: 32px; flex: none; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
 .toast-title { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .toast-body { font-size: 14px; }
 

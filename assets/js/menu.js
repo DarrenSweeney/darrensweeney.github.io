@@ -11,16 +11,19 @@
      { type:"select", setting:"bgMonth", options:[…] } pick from a list
 
    Optional item fields: `subtitle` (string or function(state) → string),
-   `icon` (sprite symbol id in index.html), `thumb` / `avatar` (image URL used
-   instead of the icon), `placeholder:true` (shows a TODO tag), `badge`
-   (live status JSON, see Projects), `info` / `about` (panel content).
+   `icon` (a PS3 XMB glyph in assets/icons — the file name without `.png`;
+   cat-games, cat-photo, cat-music, cat-projects, cat-about, cat-settings,
+   i-disc, i-folder, i-gamepad, i-info, i-link, i-palette, i-photo, i-sound,
+   i-trophy, i-user), `thumb` / `avatar` (image URL used instead of the icon),
+   `placeholder:true` (shows a TODO tag), `badge` (live status JSON, see
+   Projects), `info` / `about` (panel content).
    ========================================================================== */
 
 window.XMB_MONTHS = ["January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"];
 
 window.XMB_MENU = {
-  version: "1.1.0",
+  version: "1.2.0",
   built: "2026-08-29",
   defaultColumn: "projects",
   repo: "https://github.com/DarrenSweeney/darrensweeney.github.io",
@@ -39,8 +42,8 @@ window.XMB_MENU = {
             heading: "Ape Escape",
             meta: [["Platform", "PlayStation"], ["Released", "1999"], ["Status", "Playing"]],
             body: [
-              "Sony's 1999 platformer built around the DualShock's twin sticks — the first game to require them. Chase monkeys across time with gadgets driven entirely by the right stick.",
-              "It is also the target of the decompilation project in the Projects column."
+              "Sony's 1999 platformer, and the first game that made the DualShock's twin analog sticks mandatory. You chase monkeys through time with gadgets you aim and swing on the right stick.",
+              "It's also the game I'm decompiling. See the Projects column."
             ]
           }
         },

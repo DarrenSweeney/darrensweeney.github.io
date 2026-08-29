@@ -18,7 +18,6 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const reduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const stage = $('xmb'), barEl = $('bar'), colsEl = $('cols');
-  const SVG_NS = 'http://www.w3.org/2000/svg', XLINK_NS = 'http://www.w3.org/1999/xlink';
 
   /* ----------------------------------------------------------------- helpers */
   function el(tag, attrs, text) {
@@ -27,11 +26,10 @@
     if (text != null) n.textContent = text;
     return n;
   }
-  function svgUse(id) {
-    const s = document.createElementNS(SVG_NS, 'svg'); s.setAttribute('aria-hidden', 'true');
-    const u = document.createElementNS(SVG_NS, 'use');
-    u.setAttribute('href', '#' + id); u.setAttributeNS(XLINK_NS, 'xlink:href', '#' + id);
-    s.appendChild(u); return s;
+  // Icons are PS3 XMB glyph PNGs in assets/icons, named after the id used in menu.js.
+  function iconSrc(id) { return 'assets/icons/' + id + '.png'; }
+  function iconEl(id) {
+    return el('img', { class: 'glyph', src: iconSrc(id), alt: '', 'aria-hidden': 'true', decoding: 'async' });
   }
   function setText(n, t) { if (n && n.textContent !== t) n.textContent = t; }
   function setVar(n, k, v) { const s = String(v); if (n.style.getPropertyValue(k) !== s) n.style.setProperty(k, s); }
@@ -85,8 +83,53 @@
   }
 
   /* ------------------------------------------------------------------- Audio */
+  // The real PS3 XMB cues (assets/audio, see assets/CREDITS.md). Bytes are fetched
+  // at boot; they can only be decoded once an AudioContext exists, which the
+  // autoplay policy delays until the first gesture. Until a buffer is ready — or
+  // if the fetch/decode fails outright — `recipes` synthesises a stand-in tone,
+  // so navigation is never waiting on the network.
   const Audio = {
-    ctx: null, master: null,
+    ctx: null, master: null, raw: null, buffers: {},
+    // name → [preferred, fallback]. Single-entry lists are universally decodable.
+    FILES: {
+      tick:    ['assets/audio/cursor.wav'],
+      cancel:  ['assets/audio/cancel.wav'],
+      confirm: ['assets/audio/ok.ogg', 'assets/audio/ok.m4a'],
+      notice:  ['assets/audio/notice.ogg', 'assets/audio/notice.m4a'],
+      trophy:  ['assets/audio/unlock.ogg', 'assets/audio/unlock.m4a']
+    },
+    // Per-cue trim, on top of the master gain. The samples are near full-scale.
+    GAIN: { tick: 1, cancel: 1, confirm: 1, notice: .9, trophy: .9 },
+    canOgg() {
+      try { return !!document.createElement('audio').canPlayType('audio/ogg; codecs="vorbis"'); }
+      catch (e) { return false; }
+    },
+    // No AudioContext needed — just warms the cache so the first click is a real one.
+    prefetch() {
+      if (this.raw || !window.fetch) return;
+      const ogg = this.canOgg();
+      this.raw = {};
+      for (const name in this.FILES) {
+        const f = this.FILES[name];
+        const url = f.length > 1 && !ogg ? f[1] : f[0];
+        this.raw[name] = fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)));
+      }
+    },
+    decodeAll() {
+      if (!this.raw || this.decoding) return;
+      this.decoding = true;
+      for (const name in this.raw) this.decodeOne(name, this.raw[name]);
+    },
+    decodeOne(name, pending) {
+      pending
+        .then((bytes) => new Promise((res, rej) => {
+          // Safari's decodeAudioData is callback-only; Chrome/Firefox also return a promise.
+          const r = this.ctx.decodeAudioData(bytes, res, rej);
+          if (r && r.then) r.then(res, rej);
+        }))
+        .then((buf) => { this.buffers[name] = buf; })
+        .catch(() => { /* stays on the synthesised fallback */ });
+    },
     // Must be called synchronously inside a user-gesture handler (autoplay policy, iOS).
     unlock() {
       if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
@@ -97,8 +140,18 @@
         this.master = this.ctx.createGain(); this.master.gain.value = 0.25;
         this.master.connect(this.ctx.destination);
         if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        this.decodeAll();
         Toast.onAudioUnlocked();
       } catch (e) { this.ctx = null; }
+    },
+    sample(name) {
+      const buf = this.buffers[name];
+      if (!buf) return false;
+      const src = this.ctx.createBufferSource(); src.buffer = buf;
+      const g = this.ctx.createGain(); g.gain.value = this.GAIN[name] == null ? 1 : this.GAIN[name];
+      src.connect(g); g.connect(this.master);
+      src.start();
+      return true;
     },
     tone(o) {
       const c = this.ctx;
@@ -119,9 +172,11 @@
     },
     play(name) {
       if (!this.ctx || !state.settings.sound) return;
+      try { if (this.sample(name)) return; } catch (e) { /* fall through to the synth */ }
       const r = this.recipes[name];
       if (r) { try { r.call(this); } catch (e) { /* never let audio break navigation */ } }
     },
+    // Fallbacks only — used until the samples decode, or if they never do.
     recipes: {
       tick() {
         this.tone({ freq: 1800, endFreq: 1200, release: 0.038, peak: 0.18 });
@@ -132,6 +187,7 @@
         this.tone({ freq: 1320, t0: 0.05, release: 0.13, peak: 0.2 });
       },
       cancel() { this.tone({ freq: 1100, endFreq: 700, release: 0.12, peak: 0.18 }); },
+      notice() { this.tone({ freq: 1174.7, hold: 0.05, release: 0.2, peak: 0.2 }); },
       trophy() {
         this.tone({ freq: 1046.5, hold: 0.1, release: 0.05, peak: 0.22 });
         this.tone({ freq: 1568, t0: 0.12, release: 0.55, peak: 0.22 });
@@ -472,7 +528,7 @@
       MENU.columns.forEach((col, k) => {
         const li = el('li', { class: 'cat', role: 'presentation' });
         const btn = el('button', { type: 'button', role: 'tab', id: 'tab-' + col.id, 'aria-controls': 'col-' + col.id, tabindex: '-1', 'aria-selected': 'false' });
-        const ico = el('span', { class: 'ico' }); ico.appendChild(svgUse(col.icon || 'i-folder'));
+        const ico = el('span', { class: 'ico' }); ico.appendChild(iconEl(col.icon || 'i-folder'));
         btn.appendChild(ico); btn.appendChild(el('span', { class: 'cat-label' }, col.label));
         li.appendChild(btn); barEl.appendChild(li);
         this.cats.push(li); this.tabs.push(btn);
@@ -487,9 +543,9 @@
           const ic = el('span', { class: 'ico' });
           if (it.thumb || it.avatar) {
             const img = el('img', { src: it.thumb || it.avatar, alt: '', loading: 'lazy' });
-            if (it.avatar) img.className = 'avatar';
+            img.className = it.avatar ? 'avatar' : 'thumb';
             ic.appendChild(img);
-          } else ic.appendChild(svgUse(it.icon || 'i-disc'));
+          } else ic.appendChild(iconEl(it.icon || 'i-disc'));
           node.appendChild(ic);
           const txt = el('span', { class: 'txt' });
           const title = el('span', { class: 'title' }, it.title);
@@ -646,9 +702,11 @@
           const tr = el('tr'); tr.appendChild(el('td', {}, r[0])); tr.appendChild(el('td', {}, r[1])); tbl.appendChild(tr);
         });
         body.appendChild(tbl);
-        body.appendChild(el('p', {}, 'Built with vanilla HTML, CSS and JavaScript — no frameworks. The background colour follows the month and the time of day, like the PS3.'));
+        body.appendChild(el('p', {}, 'Vanilla HTML, CSS and JavaScript, no frameworks. The background colour follows the month and the time of day, the way the PS3 did.'));
         const credit = el('p', {}, 'Wave background: ');
         credit.appendChild(el('a', { href: 'https://github.com/linkev/PlayStation-3-XMB', target: '_blank', rel: 'noopener' }, 'PlayStation-3-XMB by linkev'));
+        credit.appendChild(document.createTextNode(' (MIT). Icons and sound effects: '));
+        credit.appendChild(el('a', { href: 'https://github.com/JMRDev0/XMB-PS3-Icons-Sounds-Pack', target: '_blank', rel: 'noopener' }, 'XMB PS3 Icons + Sounds Pack by JMRDev0'));
         credit.appendChild(document.createTextNode(' (MIT).'));
         body.appendChild(credit);
         if (MENU.repo) { const p = el('p'); p.appendChild(el('a', { href: MENU.repo, target: '_blank', rel: 'noopener' }, 'Source on GitHub')); body.appendChild(p); }
@@ -761,7 +819,7 @@
       if (!o) { this.showing = false; return; }
       this.showing = true;
       setText($('toast-title'), o.title || ''); setText($('toast-body'), o.body || '');
-      const use = $('toast-icon-use'); if (use) { use.setAttribute('href', '#' + (o.icon || 'i-trophy')); use.setAttributeNS(XLINK_NS, 'xlink:href', '#' + (o.icon || 'i-trophy')); }
+      const ico = $('toast-icon'); if (ico) ico.src = iconSrc(o.icon || 'i-trophy');
       this.el.hidden = false; void this.el.offsetWidth; this.el.classList.add('is-in');
       if (o.sound) { if (Audio.ctx) Audio.play(o.sound); else this.pendingSound = o.sound; }
       clearTimeout(this.timer);
@@ -944,7 +1002,7 @@
       if (!navigator.getGamepads) return;
       window.addEventListener('gamepadconnected', (e) => {
         state.gamepad = e.gamepad.id;
-        Toast.show({ title: 'Controller connected', body: e.gamepad.id.replace(/\s*\(.*$/, '') || 'Gamepad', sound: 'confirm', icon: 'i-gamepad', stay: 3000 });
+        Toast.show({ title: 'Controller connected', body: e.gamepad.id.replace(/\s*\(.*$/, '') || 'Gamepad', sound: 'notice', icon: 'i-gamepad', stay: 3000 });
         this.start();
       });
       window.addEventListener('gamepaddisconnected', () => { state.gamepad = null; this.stop(); });
@@ -975,6 +1033,7 @@
   /* -------------------------------------------------------------------- boot */
   function boot() {
     loadState();
+    Audio.prefetch();
     Layout.read();
     View.build();
     Panels.init(); Viewer.init(); Toast.init();
