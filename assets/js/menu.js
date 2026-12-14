@@ -42,8 +42,7 @@ window.XMB_MENU = {
             heading: "Ape Escape",
             meta: [["Platform", "PlayStation"], ["Released", "1999"], ["Status", "Playing"]],
             body: [
-              "Sony's 1999 platformer, and the first game that made the DualShock's twin analog sticks mandatory. You chase monkeys through time with gadgets you aim and swing on the right stick.",
-              "It's also the game I'm decompiling. See the Projects column."
+              "Sony's 1999 platformer, and the first game that made the DualShock's twin analog sticks mandatory. You chase monkeys through time with gadgets you aim and swing on the right stick."
             ]
           }
         },
@@ -100,11 +99,9 @@ window.XMB_MENU = {
       id: "projects", label: "Projects", icon: "cat-projects",
       items: [
         {
-          id: "apescape", title: "Ape Escape (PS1) decompilation", subtitle: "Live progress dashboard",
-          icon: "i-folder",
-          action: { type: "link", href: "./apescape/" },
-          // Written by the decomp pipeline on every publish; replaces the subtitle when present.
-          badge: { url: "./apescape/status.json", refreshMs: 90000 }
+          id: "github", title: "GitHub", subtitle: "github.com/DarrenSweeney",
+          icon: "i-link",
+          action: { type: "link", href: "https://github.com/DarrenSweeney", newTab: true }
         }
       ]
     },
